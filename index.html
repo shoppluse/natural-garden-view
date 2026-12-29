@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Botanica | Interactive Garden Visualizer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css25?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --sky-top: #1a3a4b;
+            --sky-mid: #688fa5;
+            --sky-bot: #f4d0a7;
+            --sun-color: #fff6d6;
+            --soil-top: #3a2518;
+            --soil-deep: #1f120a;
+            --accent: #87a96b;
+            --panel-bg: rgba(20, 30, 24, 0.75);
+            --panel-border: rgba(255, 255, 255, 0.15);
+            --text-main: #f0f4f1;
+            --text-muted: #b0c2b5;
+        }
+
+        [data-theme="day"] {
+            --sky-top: #5992c2;
+            --sky-mid: #b5d2e6;
+            --sky-bot: #f9eedc;
+            --sun-color: #fffdf5;
+            --soil-top: #4a3324;
+            --soil-deep: #26180e;
+            --panel-bg: rgba(255, 255, 255, 0.85);
+            --panel-border: rgba(135, 169, 107, 0.3);
+            --text-main: #2c3830;
+            --text-muted: #627568;
+        }
+
+        [data-theme="sunset"] {
+            --sky-top: #2c2545;
+            --sky-mid: #b35458;
+            --sky-bot: #f4b46c;
+            --sun-color: #ffdda1;
+            --soil-top: #3b201c;
+            --soil-deep: #1c0e0c;
+            --panel-bg: rgba(30, 20, 25, 0.8);
+            --panel-border: rgba(244, 180, 108, 0.3);
+            --text-main: #f7f1ec;
+            --text-muted: #c7a7a2;
+        }
+
+        [data-theme="night"] {
+            --sky-top: #060b14;
+            --sky-mid: #101c2e;
+            --sky-bot: #1d263b;
+            --sun-color: #d6e4ff;
+            --soil-top: #151b14;
+            --soil-deep: #0a0d0a;
+            --panel-bg: rgba(12, 18, 26, 0.85);
+            --panel-border: rgba(100, 150, 220, 0.2);
+            --text-main: #e2ecf8;
+            --text-muted: #8aa4c2;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #111;
+            color: var(--text-main);
+            transition: color 0.5s ease;
+        }
+
+        #app {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Canvas Layer */
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        /* UI Overlays */
+        header {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            z-index: 10;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 24px 40px;
+            pointer-events: none;
+        }
+
+        .brand {
+            pointer-events: auto;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .brand h1 {
+            font-family: 'Cormorant Garamond', serif;
+            font-size: 2.2rem;
+            font-weight: 600;
+            letter-spacing: 0.05em;
+            color: var(--text-main);
+            text-shadow: 0 2px 10px rgba(0,0,0,0.2);
+        }
+
+        .brand span {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.3em;
+            color: var(--text-muted);
+            margin-top: -4px;
+        }
+
+        /* Toolbar / Control Deck */
+        .control-deck {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            display: flex;
+            gap: 12px;
+            padding: 10px 16px;
+            background: var(--panel-bg);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--panel-border);
+            border-radius: 50px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.3);
+            pointer-events: auto;
+            transition: background 0.5s ease, border 0.5s ease;
+            max-width: 95vw;
+            overflow-x: auto;
+        }
+
+        .tool-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            padding: 10px 18px;
+            border-radius: 30px;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-size: 0.85rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            white-space: nowrap;
+        }
+
+        .tool-btn:hover {
+            color: var(--text-main);
+            background: rgba(255,255,255,0.08);
+        }
+
+        .tool-btn.active {
+            background: var(--accent);
+            color: #fff;
+            box-shadow: 0 4px 15px rgba(135, 169, 107, 0.4);
+        }
+
+        .tool-btn svg {
+            width: 16px;
+            height: 16px;
+            fill: currentColor;
+        }
+
+        .divider {
+            width: 1px;
+            background: var(--panel-border);
+            margin: 6px 4px;
+        }
+
+        /* Top Right Utilities */
+        .utility-panel {
+            pointer-events: auto;
+            display: flex;
+            gap: 12px;
+        }
+
+        .icon-btn {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            background: var(--panel-bg);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--panel-border);
+            color: var(--text-main);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+        }
+
+        .icon-btn:hover {
+            transform: scale(1.05);
+            background: rgba(255,255,255,0.15);
+        }
+
+        .icon-btn svg {
+            width: 18px;
+            height: 18px;
+            fill: currentColor;
+        }
+
+        /* Info Modal / Hint */
+        .interaction-hint {
+            position: absolute;
+            top: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 5;
+            background: var(--panel-bg);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--panel-border);
+            padding: 8px 20px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            letter-spacing: 0.05em;
+            pointer-events: none;
+            opacity: 0.8;
+            transition: opacity 1s ease;
+        }
+
+        /* Responsive */
+        @media(max-width: 768px) {
+            header { padding: 16px 20px; }
+            .brand h1 { font-size: 1.6rem; }
+            .control-deck { bottom: 20px; padding: 8px 12px; }
+            .tool-btn { padding: 8px 12px; font-size: 0.75rem; }
+            .interaction-hint { display: none; }
+        }
+    </style>
+</head>
+<body data-theme="sunset">
+    <div id="app">
+        <header>
+            <div class="brand">
+                <h1>Botanica</h1>
+                <span>Living Sanctuary</span>
+            </div>
+            <div class="utility-panel">
+                <button class="icon-btn" id="timeToggleBtn" title="Change Time of Day">
+                    <svg viewBox="0 0 24 24"><path d="M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9c0-.46-.04-.92-.1-1.36-.98 1.37-2.58 2.26-4.4 2.26-3.03 0-5.5-2.47-5.5-5.5 0-1.82.89-3.42 2.26-4.4-.44-.06-.9-.1-1.36-.1z"/></svg>
+                </button>
+                <button class="icon-btn" id="weatherToggleBtn" title="Toggle Weather Rain">
+                    <svg viewBox="0 0 24 24"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM19 18H6c-2.21 0-4-1.79-4-4 0-2.05 1.53-3.76 3.56-3.97l1.07-.11.5-.95C8.08 7.14 9.94 6 12 6c2.62 0 4.88 1.86 5.39 4.43l.3 1.5 1.53.11c1.56.1 2.78 1.41 2.78 2.96 0 1.65-1.35 3-3 3z"/></svg>
+                </button>
+                <button class="icon-btn" id="clearBtn" title="Clear Garden">
+                    <svg viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+                </button>
+            </div>
+        </header>
+
+        <div class="interaction-hint">Click soil to plant flora • Drag to plant sweeping meadows</div>
+
+        <nav class="control-deck">
+            <button class="tool-btn active" data-plant="wildflower">
+                <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg>
+                Wildflower
+            </button>
+            <button class="tool-btn" data-plant="tulip">
+                <svg viewBox="0 0 24 24"><path d="M12 2c-3.31 0-6 2.69-6 6 0 2.97 2.16 5.43 5 5.91V22h2v-8.09c2.84-.48 5-2.94 5-5.91 0-3.31-2.69-6-6-6zm0 10c-2.21 0-4-1.79-4-4s1.79-4 4-4 4 1.79 4 4-1.79 4-4 4z"/></svg>
+                Tulip
+            </button>
+            <button class="tool-btn" data-plant="lavender">
+                <svg viewBox="0 0 24 24"><path d="M12 2L9 7h6L12 2zm0 4l-3 5h6L12 6zm0 5l-4 6h8l-4-6zm0 7l-2 5h4l-2-5z"/></svg>
+                Lavender
+            </button>
+            <button class="tool-btn" data-plant="bush">
+                <svg viewBox="0 0 24 24"><path d="M20 13c0-2.76-2.24-5-5-5-.95 0-1.84.27-2.6-.74C11.51 6.13 10.3 5 8.5 5 6.01 5 4 7.01 4 9.5c0 1.25.5 2.38 1.31 3.21C4.51 13.2 4 14.03 4 15c0 2.21 1.79 4 4 4h11c1.66 0 3-1.34 3-3 0-1.31-.84-2.42-2-2.83V13z"/></svg>
+                Garden Bush
+            </button>
+            <button class="tool-btn" data-plant="tree">
+                <svg viewBox="0 0 24 24"><path d="M17 8C8 10 5.9 16.17 3.82 21.34l1.89.66.95-2.3c.61.23 1.32.3 2.34-.3C11 18 12 15 15 15c3 0 5 2 6 5l2-.5C22 13 22 10 17 8zM12 2C9.24 2 7 4.24 7 7c0 1.08.35 2.08.95 2.9C6.35 10.42 5 12.03 5 14c0 2.21 1.79 4 4 4h.45c-.3-1.02-.45-2.12-.45-3.25 0-3.36 2.3-6.22 5.4-7.04C14.48 7.3 13.31 7 12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5z"/></svg>
+                Oak Tree
+            </button>
+            <div class="divider"></div>
+            <button class="tool-btn" data-plant="mushroom">
+                <svg viewBox="0 0 24 24"><path d="M12 2C7.03 2 3 5.37 3 9.5c0 2.11 1.04 4.04 2.75 5.45V20c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2v-5.05C20.96 13.54 22 11.61 22 9.5 22 5.37 17.97 2 12 2zm0 2c3.87 0 7 2.24 7 5H5c0-2.76 3.13-5 7-5z"/></svg>
+                Mushroom
+            </button>
+        </nav>
+
+        <canvas id="gardenCanvas"></canvas>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gardenCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let width, height;
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Themes & States
+        const themes = ['sunset', 'day', 'night'];
+        let currentThemeIndex = 0;
+        const body = document.body;
+
+        const timeBtn = document.getElementById('timeToggleBtn');
+        timeBtn.addEventListener('click', () => {
+            currentThemeIndex = (currentThemeIndex + 1) % themes.length;
+            body.setAttribute('data-theme', themes[currentThemeIndex]);
+        });
+
+        // Weather state
+        let isRaining = false;
+        const weatherBtn = document.getElementById('weatherToggleBtn');
+        weatherBtn.addEventListener('click', () => {
+            isRaining = !isRaining;
+            weatherBtn.style.background = isRaining ? 'var(--accent)' : '';
+            weatherBtn.style.color = isRaining ? '#fff' : '';
+        });
+
+        const clearBtn = document.getElementById('clearBtn');
+        clearBtn.addEventListener('click', () => {
+            plants = [];
+            initGrass();
+        });
+
+        // Tool selection
+        let selectedPlantType = 'wildflower';
+        document.querySelectorAll('.tool-btn[data-plant]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                document.querySelectorAll('.tool-btn[data-plant]').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                selectedPlantType = btn.getAttribute('data-plant');
+            });
+        });
+
+        // Simulation Entities
+        let plants = [];
+        let grassBlades = [];
+        let particles = []; // Butterflies, fireflies, petals
+        let raindrops = [];
+        let groundY = 0;
+
+        // Colors for procedural plants
+        const flowerColors = [
+            { petal: '#ff7b9f', center: '#ffde59' }, // Pink
+            { petal: '#ffce5c', center: '#8a4b08' }, // Yellow
+            { petal: '#b19cd9', center: '#fff4bd' }, // Lavender
+            { petal: '#ffffff', center: '#ff9900' }, // White
+            { petal: '#ff5349', center: '#222222' }  // Coral Red
+        ];
+
+        class GrassBlade {
+            constructor(x) {
+                this.x = x;
+                this.baseHeight = Math.random() * 40 + 20;
+                this.height = 0; // Growth animation
+                this.targetHeight = this.baseHeight;
+                this.angle = (Math.random() - 0.5) * 0.5;
+                this.width = Math.random() * 2 + 1.5;
+                this.color = `rgb(${40 + Math.random()*30}, ${110 + Math.random()*50}, ${50 + Math.random()*30})`;
+                this.growthSpeed = Math.random() * 0.05 + 0.02;
+            }
+            update(wind) {
+                if (this.height < this.targetHeight) {
+                    this.height += (this.targetHeight - this.height) * this.growthSpeed;
+                }
+            }
+            draw(ctx, wind) {
+                if (this.height < 1) return;
+                ctx.save();
+                ctx.translate(this.x, groundY);
+                let sway = Math.sin(Date.now() * 0.003 + this.x * 0.02) * 10 * wind + this.angle * 20;
+                ctx.strokeStyle = this.color;
+                ctx.lineWidth = this.width;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.quadraticCurveTo(sway * 0.5, -this.height * 0.5, sway, -this.height);
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+
+        class Plant {
+            constructor(x, y, type) {
+                this.x = x;
+                this.y = y;
+                this.type = type;
+                this.age = 0;
+                this.maxScale = Math.random() * 0.3 + 0.85;
+                this.scale = 0.01;
+                this.growthSpeed = Math.random() * 0.015 + 0.01;
+                this.swayOffset = Math.random() * 100;
+                
+                // Specific properties
+                if (type === 'wildflower' || type === 'tulip' || type === 'lavender') {
+                    this.colorTheme = flowerColors[Math.floor(Math.random() * flowerColors.length)];
+                }
+                if (type === 'mushroom') {
+                    this.capColor = Math.random() > 0.5 ? '#d9534f' : '#e67e22';
+                }
+            }
+
+            update() {
+                if (this.scale < this.maxScale) {
+                    this.scale += (this.maxScale - this.scale) * 0.08;
+                }
+                this.age++;
+            }
+
+            draw(ctx, wind) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                let sway = Math.sin(Date.now() * 0.002 + this.swayOffset) * 8 * wind * this.scale;
+                
+                // Draw based on type
+                switch(this.type) {
+                    case 'wildflower':
+                        this.drawWildflower(ctx, sway);
+                        break;
+                    case 'tulip':
+                        this.drawTulip(ctx, sway);
+                        break;
+                    case 'lavender':
+                        this.drawLavender(ctx, sway);
+                        break;
+                    case 'bush':
+                        this.drawBush(ctx, sway);
+                        break;
+                    case 'tree':
+                        this.drawTree(ctx, sway);
+                        break;
+                    case 'mushroom':
+                        this.drawMushroom(ctx);
+                        break;
+                }
+                ctx.restore();
+            }
+
+            drawWildflower(ctx, sway) {
+                ctx.scale(this.scale, this.scale);
+                // Stem
+                ctx.strokeStyle = '#5a8f4e';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.quadraticCurveTo(sway * 0.5, -40, sway, -80);
+                ctx.stroke();
+
+                // Leaves
+                ctx.fillStyle = '#689f58';
+                ctx.beginPath();
+                ctx.ellipse(-8, -30, 10, 4, -0.5, 0, Math.PI * 2);
+                ctx.ellipse(8, -50, 10, 4, 0.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Petals
+                ctx.translate(sway, -80);
+                for (let i = 0; i < 5; i++) {
+                    ctx.rotate((Math.PI * 2) / 5);
+                    ctx.fillStyle = this.colorTheme.petal;
+                    ctx.beginPath();
+                    ctx.ellipse(0, -12, 6, 12, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                // Center disc
+                ctx.fillStyle = this.colorTheme.center;
+                ctx.beginPath();
+                ctx.arc(0, 0, 6, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            drawTulip(ctx, sway) {
+                ctx.scale(this.scale, this.scale);
+                ctx.strokeStyle = '#4e8242';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.quadraticCurveTo(sway * 0.3, -50, sway, -90);
+                ctx.stroke();
+
+                // Broad leaves
+                ctx.fillStyle = '#5c964e';
+                ctx.beginPath();
+                ctx.moveTo(0, -20);
+                ctx.quadraticCurveTo(-25, -40, -10, -70);
+                ctx.quadraticCurveTo(-5, -45, 0, -20);
+                ctx.fill();
+
+                // Tulip bulb cup
+                ctx.translate(sway, -90);
+                ctx.fillStyle = this.colorTheme.petal;
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.bezierCurveTo(-15, -5, -18, -25, -10, -35);
+                ctx.bezierCurveTo(-5, -20, 0, -15, 0, -15);
+                ctx.bezierCurveTo(0, -15, 5, -20, 10, -35);
+                ctx.bezierCurveTo(18, -25, 15, -5, 0, 0);
+                ctx.fill();
+            }
+
+            drawLavender(ctx, sway) {
+                ctx.scale(this.scale, this.scale);
+                ctx.strokeStyle = '#48753c';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.quadraticCurveTo(sway * 0.5, -50, sway, -100);
+                ctx.stroke();
+
+                ctx.translate(sway, -100);
+                for (let i = 0; i < 10; i++) {
+                    let yOff = i * 6;
+                    let size = Math.max(2, 7 - i * 0.4);
+                    ctx.fillStyle = i % 2 === 0 ? '#9b7ed9' : '#b9a0e8';
+                    ctx.beginPath();
+                    ctx.ellipse((i % 2 ? 4 : -4), -yOff, size * 1.5, size, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            drawBush(ctx, sway) {
+                ctx.scale(this.scale, this.scale);
+                let clusters = [
+                    {x: 0, y: -30, r: 35, c: '#487c3d'},
+                    {x: -25, y: -20, r: 25, c: '#528c44'},
+                    {x: 25, y: -20, r: 25, c: '#3d6e33'},
+                    {x: -15, y: -50, r: 22, c: '#5e9e4f'},
+                    {x: 15, y: -50, r: 22, c: '#487c3d'}
+                ];
+
+                ctx.translate(sway * 0.5, 0);
+                clusters.forEach(cl => {
+                    ctx.fillStyle = cl.c;
+                    ctx.beginPath();
+                    ctx.arc(cl.x, cl.y, cl.r, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+            }
+
+            drawTree(ctx, sway) {
+                ctx.scale(this.scale, this.scale);
+                // Trunk
+                ctx.fillStyle = '#4a3525';
+                ctx.beginPath();
+                ctx.moveTo(-12, 0);
+                ctx.lineTo(-6, -90);
+                ctx.lineTo(6, -90);
+                ctx.lineTo(12, 0);
+                ctx.closePath();
+                ctx.fill();
+
+                // Foliage layers
+                let puffs = [
+                    {x: 0, y: -120, r: 60, c: '#2e5c25'},
+                    {x: -35, y: -95, r: 45, c: '#386e2d'},
+                    {x: 35, y: -95, r: 45, c: '#386e2d'},
+                    {x: -20, y: -150, r: 40, c: '#427d35'},
+                    {x: 20, y: -150, r: 40, c: '#427d35'},
+                    {x: 0, y: -175, r: 35, c: '#4d913e'}
+                ];
+
+                ctx.translate(sway, 0);
+                puffs.forEach(p => {
+                    ctx.fillStyle = p.c;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+            }
+
+            drawMushroom(ctx) {
+                ctx.scale(this.scale, this.scale);
+                // Stalk
+                ctx.fillStyle = '#f0ebd8';
+                ctx.beginPath();
+                ctx.roundRect(-4, -25, 8, 25, 4);
+                ctx.fill();
+
+                // Cap
+                ctx.fillStyle = this.capColor;
+                ctx.beginPath();
+                ctx.arc(0, -25, 20, Math.PI, 0, false);
+                ctx.closePath();
+                ctx.fill();
+
+                // Spots
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(-6, -30, 3, 0, Math.PI*2);
+                ctx.arc(7, -33, 2.5, 0, Math.PI*2);
+                ctx.arc(2, -22, 2, 0, Math.PI*2);
+                ctx.fill();
+            }
+        }
+
+        class Particle {
+            constructor(type) {
+                this.type = type; // 'butterfly', 'firefly', 'petal'
+                this.reset();
+            }
+
+            reset() {
+                this.x = Math.random() * width;
+                this.y = Math.random() * (height * 0.7);
+                this.size = Math.random() * 4 + 3;
+                this.speedX = (Math.random() - 0.5) * 1.5;
+                this.speedY = (Math.random() - 0.5) * 1.5;
+                this.angle = Math.random() * Math.PI * 2;
+                this.oscillationSpeed = Math.random() * 0.05 + 0.02;
+                
+                if (this.type === 'petal') {
+                    this.color = flowerColors[Math.floor(Math.random() * flowerColors.length)].petal;
+                    this.y = -20;
+                    this.speedY = Math.random() * 1 + 0.5;
+                    this.speedX = Math.random() * 1 - 0.5;
+                } else if (this.type === 'firefly') {
+                    this.color = '#fff68f';
+                    this.y = groundY - Math.random() * 300 - 20;
+                    this.alpha = Math.random();
+                } else if (this.type === 'butterfly') {
+                    this.color = Math.random() > 0.5 ? '#ffb347' : '#87ceeb';
+                    this.wingState = 0;
+                }
+            }
+
+            update(wind) {
+                this.angle += this.oscillationSpeed;
+                
+                if (this.type === 'petal') {
+                    this.x += this.speedX + Math.sin(this.angle) * 0.8 + wind * 2;
+                    this.y += this.speedY;
+                    if (this.y > groundY || this.x < 0 || this.x > width) this.reset();
+                } else if (this.type === 'firefly') {
+                    this.x += Math.sin(this.angle) * 0.8 + wind;
+                    this.y += Math.cos(this.angle * 0.7) * 0.5;
+                    this.alpha = (Math.sin(this.angle * 2) + 1) * 0.5;
+                } else if (this.type === 'butterfly') {
+                    this.x += Math.sin(this.angle) * 1.2 + wind * 1.5;
+                    this.y += Math.cos(this.angle * 0.5) * 0.8;
+                    this.wingState += 0.2;
+                    if (this.x < -50 || this.x > width + 50 || this.y < -50 || this.y > groundY + 20) {
+                        this.reset();
+                    }
+                }
+            }
+
+            draw(ctx) {
+                ctx.save();
+                if (this.type === 'petal') {
+                    ctx.fillStyle = this.color;
+                    ctx.globalAlpha = 0.8;
+                    ctx.beginPath();
+                    ctx.ellipse(this.x, this.y, this.size, this.size * 0.5, this.angle, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (this.type === 'firefly') {
+                    ctx.fillStyle = this.color;
+                    ctx.globalAlpha = this.alpha;
+                    ctx.shadowColor = '#fff';
+                    ctx.shadowBlur = 10;
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, 2.5, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (this.type === 'butterfly') {
+                    ctx.fillStyle = this.color;
+                    let wingFactor = Math.sin(this.wingState);
+                    ctx.translate(this.x, this.y);
+                    ctx.rotate(this.speedX);
+                    // Left wing
+                    ctx.beginPath();
+                    ctx.ellipse(-4 * wingFactor, -4, 6, 3, -0.5, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Right wing
+                    ctx.beginPath();
+                    ctx.ellipse(4 * wingFactor, -4, 6, 3, 0.5, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+        }
+
+        class Raindrop {
+            constructor() {
+                this.reset();
+            }
+            reset() {
+                this.x = Math.random() * width;
+                this.y = -20;
+                this.length = Math.random() * 20 + 10;
+                this.speed = Math.random() * 15 + 15;
+                this.opacity = Math.random() * 0.3 + 0.2;
+            }
+            update() {
+                this.y += this.speed;
+                this.x -= 1; // slight angle
+                if (this.y > groundY) {
+                    this.reset();
+                }
+            }
+            draw(ctx) {
+                ctx.strokeStyle = `rgba(200, 220, 255, ${this.opacity})`;
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(this.x, this.y);
+                ctx.lineTo(this.x - 1, this.y + this.length);
+                ctx.stroke();
+            }
+        }
+
+        // Initialize Grass
+        function initGrass() {
+            grassBlades = [];
+            for (let x = 0; x < width; x += 6) {
+                grassBlades.push(new GrassBlade(x + (Math.random() * 4 - 2)));
+            }
+        }
+
+        // Initialize environment elements
+        let particlesList = [];
+        function initEnvironment() {
+            particlesList = [];
+            for (let i = 0; i < 25; i++) particlesList.push(new Particle('petal'));
+            for (let i = 0; i < 20; i++) particlesList.push(new Particle('firefly'));
+            for (let i = 0; i < 12; i++) particlesList.push(new Particle('butterfly'));
+
+            for (let i = 0; i < 150; i++) {
+                raindrops.push(new Raindrop());
+            }
+        }
+
+        // Seed initial nice garden
+        function seedInitialGarden() {
+            groundY = height - 120;
+            initGrass();
+            initEnvironment();
+
+            // Add some starting flowers/trees
+            const starterPositions = [
+                {x: width * 0.15, type: 'tree'},
+                {x: width * 0.28, type: 'bush'},
+                {x: width * 0.38, type: 'wildflower'},
+                {x: width * 0.42, type: 'tulip'},
+                {x: width * 0.46, type: 'lavender'},
+                {x: width * 0.65, type: 'bush'},
+                {x: width * 0.82, type: 'tree'},
+                {x: width * 0.75, type: 'mushroom'}
+            ];
+
+            starterPositions.forEach(p => {
+                plants.push(new Plant(p.x, groundY, p.type));
+            });
+        }
+
+        // Handle window resizing & ground recalculations
+        window.addEventListener('resize', () => {
+            groundY = height - 120;
+            initGrass();
+        });
+
+        seedInitialGarden();
+
+        // Interaction Handling (Click & Drag to Plant)
+        let isMouseDown = false;
+        let lastPlantTime = 0;
+
+        function handleInteraction(clientX, clientY) {
+            groundY = height - 120;
+            if (clientY > groundY - 100) { // Plant near or in soil zone
+                const now = Date.now();
+                if (now - lastPlantTime > 100) { // throttle
+                    plants.push(new Plant(clientX + (Math.random() * 20 - 10), groundY, selectedPlantType));
+                    lastPlantTime = now;
+                }
+            }
+        }
+
+        window.addEventListener('mousedown', (e) => {
+            if (e.target.tagName === 'CANVAS') {
+                isMouseDown = true;
+                handleInteraction(e.clientX, e.clientY);
+            }
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (isMouseDown && e.target.tagName === 'CANVAS') {
+                handleInteraction(e.clientX, e.clientY);
+            }
+        });
+
+        window.addEventListener('mouseup', () => {
+            isMouseDown = false;
+        });
+
+        // Touch support for mobile devices
+        window.addEventListener('touchstart', (e) => {
+            if (e.target.tagName === 'CANVAS') {
+                isMouseDown = true;
+                handleInteraction(e.touches[0].clientX, e.touches[0].clientY);
+            }
+        });
+
+        window.addEventListener('touchmove', (e) => {
+            if (isMouseDown && e.target.tagName === 'CANVAS') {
+                handleInteraction(e.touches[0].clientX, e.touches[0].clientY);
+            }
+        });
+
+        window.addEventListener('touchend', () => {
+            isMouseDown = false;
+        });
+
+        // Main Animation Loop
+        function animate() {
+            ctx.clearRect(0, 0, width, height);
+            groundY = height - 120;
+
+            // 1. Draw Sky Background based on current CSS variables viaComputed style or theme state
+            let computedStyle = getComputedStyle(body);
+            let skyTop = computedStyle.getPropertyValue('--sky-top').trim();
+            let skyMid = computedStyle.getPropertyValue('--sky-mid').trim();
+            let skyBot = computedStyle.getPropertyValue('--sky-bot').trim();
+
+            let skyGradient = ctx.createLinearGradient(0, 0, 0, groundY);
+            skyGradient.addColorStop(0, skyTop);
+            skyGradient.addColorStop(0.5, skyMid);
+            skyGradient.addColorStop(1, skyBot);
+            ctx.fillStyle = skyGradient;
+            ctx.fillRect(0, 0, width, groundY);
+
+            // Draw Sun/Moon
+            let sunColor = computedStyle.getPropertyValue('--sun-color').trim();
+            ctx.fillStyle = sunColor;
+            ctx.shadowColor = sunColor;
+            ctx.shadowBlur = 40;
+            ctx.beginPath();
+            ctx.arc(width * 0.8, height * 0.2, 45, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0; // reset shadow
+
+            // Wind calculation
+            let wind = Math.sin(Date.now() * 0.001) * 0.6;
+
+            // 2. Draw Distant Hills / Background Layer
+            ctx.fillStyle = currentThemeIndex === 2 ? '#0e1726' : (currentThemeIndex === 0 ? '#423c5d' : '#8ab2c4');
+            ctx.beginPath();
+            ctx.moveTo(0, groundY);
+            ctx.bezierCurveTo(width * 0.3, groundY - 120, width * 0.7, groundY - 100, width, groundY - 40);
+            ctx.lineTo(width, groundY);
+            ctx.closePath();
+            ctx.fill();
+
+            // 3. Draw Soil / Ground
+            let soilTopCol = computedStyle.getPropertyValue('--soil-top').trim();
+            let soilDeepCol = computedStyle.getPropertyValue('--soil-deep').trim();
+
+            let soilGradient = ctx.createLinearGradient(0, groundY, 0, height);
+            soilGradient.addColorStop(0, soilTopCol);
+            soilGradient.addColorStop(1, soilDeepCol);
+            ctx.fillStyle = soilGradient;
+            ctx.fillRect(0, groundY, width, height - groundY);
+
+            // Soil horizon line highlight
+            ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, groundY);
+            ctx.lineTo(width, groundY);
+            ctx.stroke();
+
+            // 4. Update & Draw Grass
+            grassBlades.forEach(blade => {
+                blade.update(wind);
+                blade.draw(ctx, wind);
+            });
+
+            // Sort plants by vertical position (Y) for natural depth layering
+            plants.sort((a, b) => a.y - b.y);
+
+            // 5. Update & Draw Plants
+            plants.forEach(plant => {
+                plant.update();
+                plant.draw(ctx, wind);
+            });
+
+            // 6. Update & Draw Particles (Butterflies, fireflies, petals)
+            particlesList.forEach(p => {
+                p.update(wind);
+                p.draw(ctx);
+            });
+
+            // 7. Render Rain if enabled
+            if (isRaining) {
+                raindrops.forEach(drop => {
+                    drop.update();
+                    drop.draw(ctx);
+                });
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        requestAnimationFrame(animate);
+
+    </script>
+</body>
+</html>
